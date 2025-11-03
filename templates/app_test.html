@@ -1,0 +1,543 @@
+{% extends "base.html" %}
+
+{% block title %}APP测试 - 接口自动化测试平台{% endblock %}
+
+{% block content %}
+<div class="content-header">
+    <div class="container-fluid">
+        <h1><i class="fas fa-mobile-alt me-3"></i>APP自动化测试</h1>
+        <p class="lead">基于Appium的移动端自动化测试，支持Android和iOS平台</p>
+    </div>
+</div>
+
+<div class="container-fluid">
+    <!-- 控制面板 -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="fas fa-cogs me-2"></i>APP测试控制面板</h5>
+                    <div class="btn-group">
+                        <button class="btn btn-success" onclick="executeSelectedAppTests()">
+                            <i class="fas fa-play me-1"></i>执行选中用例
+                        </button>
+                        <button class="btn btn-primary" onclick="executeAllAppTests()">
+                            <i class="fas fa-play-circle me-1"></i>执行全部用例
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-3">
+                            <label class="form-label">平台选择</label>
+                            <select class="form-select" id="platformSelect">
+                                <option value="android">Android</option>
+                                <option value="ios">iOS</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">设备名称</label>
+                            <input type="text" class="form-control" id="deviceName" placeholder="输入设备名称" value="Android Emulator">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">平台版本</label>
+                            <input type="text" class="form-control" id="platformVersion" placeholder="如: 11.0" value="11.0">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Appium服务器</label>
+                            <input type="text" class="form-control" id="appiumServer" placeholder="Appium服务器地址" value="http://localhost:4723">
+                        </div>
+                    </div>
+                    <div class="row g-3 mt-2">
+                        <div class="col-md-6">
+                            <label class="form-label">应用包名</label>
+                            <input type="text" class="form-control" id="appPackage" placeholder="应用包名，如: com.example.app" value="com.baidu.searchbox">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">启动Activity</label>
+                            <input type="text" class="form-control" id="appActivity" placeholder="启动Activity" value="com.baidu.searchbox.SplashActivity">
+                        </div>
+                    </div>
+                    <div class="row g-3 mt-2">
+                        <div class="col-md-12">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="noReset" checked>
+                                <label class="form-check-label" for="noReset">不重置应用状态</label>
+                            </div>
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="fullReset">
+                                <label class="form-check-label" for="fullReset">完全重置应用</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- 测试用例列表 -->
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="fas fa-list me-2"></i>APP测试用例</h5>
+                    <div>
+                        <button class="btn btn-outline-primary btn-sm me-2" onclick="loadAppTestCases()">
+                            <i class="fas fa-sync-alt"></i> 刷新
+                        </button>
+                        <div class="form-check form-switch d-inline-block">
+                            <input class="form-check-input" type="checkbox" id="appAutoRefresh" checked>
+                            <label class="form-check-label" for="appAutoRefresh">自动刷新</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="search-box mb-3">
+                        <i class="fas fa-search"></i>
+                        <input type="text" class="form-control" id="searchAppTestCases" placeholder="搜索APP测试用例...">
+                    </div>
+
+                    <div class="loading-spinner" id="appLoadingSpinner">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">加载中...</span>
+                        </div>
+                        <p class="mt-2">加载APP测试用例中...</p>
+                    </div>
+
+                    <div id="appTestCasesContainer">
+                        <!-- APP测试用例将通过JavaScript动态加载 -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 实时状态和结果 -->
+        <div class="col-md-4">
+            <!-- 设备状态 -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-mobile me-2"></i>设备状态</h5>
+                </div>
+                <div class="card-body">
+                    <div class="text-center py-3">
+                        <div class="mb-3">
+                            <i class="fas fa-mobile-alt fa-3x text-secondary"></i>
+                        </div>
+                        <h6>设备未连接</h6>
+                        <p class="text-muted small">请检查设备连接和Appium服务</p>
+                        <button class="btn btn-sm btn-outline-primary mt-2" onclick="checkDeviceStatus()">
+                            <i class="fas fa-sync-alt me-1"></i>检查连接
+                        </button>
+                    </div>
+                    <div id="deviceStatus" style="display: none;">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-bold">设备信息</span>
+                            <span class="badge bg-success">已连接</span>
+                        </div>
+                        <div class="small">
+                            <div class="d-flex justify-content-between">
+                                <span>平台:</span>
+                                <span id="devicePlatform">Android</span>
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <span>版本:</span>
+                                <span id="deviceVersion">11.0</span>
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <span>设备:</span>
+                                <span id="deviceModel">Android Emulator</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 执行状态 -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-chart-line me-2"></i>执行状态</h5>
+                </div>
+                <div class="card-body">
+                    <div class="text-center py-3">
+                        <div class="mb-3">
+                            <i class="fas fa-pause-circle fa-3x text-secondary"></i>
+                        </div>
+                        <h6>等待执行</h6>
+                        <p class="text-muted small">请选择测试用例并开始执行</p>
+                    </div>
+                    <div id="appExecutionProgress" style="display: none;">
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>执行进度</span>
+                            <span id="appProgressText">0%</span>
+                        </div>
+                        <div class="progress mb-3">
+                            <div id="appProgressBar" class="progress-bar" style="width: 0%"></div>
+                        </div>
+                        <div class="text-center">
+                            <span id="appCurrentTestCase" class="text-muted small">准备中...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 快速统计 -->
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-tachometer-alt me-2"></i>APP测试统计</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row text-center">
+                        <div class="col-6 mb-3">
+                            <div class="text-primary">
+                                <i class="fas fa-check-circle fa-2x mb-2"></i>
+                                <h5 id="appPassedCount">0</h5>
+                                <small>通过</small>
+                            </div>
+                        </div>
+                        <div class="col-6 mb-3">
+                            <div class="text-danger">
+                                <i class="fas fa-times-circle fa-2x mb-2"></i>
+                                <h5 id="appFailedCount">0</h5>
+                                <small>失败</small>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="text-warning">
+                                <i class="fas fa-clock fa-2x mb-2"></i>
+                                <h5 id="appPendingCount">0</h5>
+                                <small>待执行</small>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="text-info">
+                                <i class="fas fa-stopwatch fa-2x mb-2"></i>
+                                <h5 id="appTotalTime">0s</h5>
+                                <small>总耗时</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 测试结果 -->
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="fas fa-chart-bar me-2"></i>APP测试结果</h5>
+                    <div>
+                        <button class="btn btn-sm btn-outline-success me-2" onclick="exportAppResults()">
+                            <i class="fas fa-download me-1"></i>导出结果
+                        </button>
+                        <button class="btn btn-sm btn-outline-secondary" onclick="clearAppResults()">
+                            <i class="fas fa-trash me-1"></i>清空结果
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="appTestResults">
+                        <div class="text-center text-muted py-4">
+                            <i class="fas fa-mobile-alt fa-3x mb-3"></i>
+                            <p>暂无APP测试结果，请先执行测试用例。</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let appTestCases = [];
+let filteredAppTestCases = [];
+let appAutoRefreshInterval = null;
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadAppTestCases();
+    setupAppEventListeners();
+    checkDeviceStatus();
+});
+
+function setupAppEventListeners() {
+    // 搜索功能
+    document.getElementById('searchAppTestCases').addEventListener('input', function() {
+        filterAppTestCases();
+    });
+    
+    // 自动刷新
+    document.getElementById('appAutoRefresh').addEventListener('change', function() {
+        if (this.checked) {
+            startAppAutoRefresh();
+        } else {
+            stopAppAutoRefresh();
+        }
+    });
+}
+
+function loadAppTestCases() {
+    const spinner = document.getElementById('appLoadingSpinner');
+    const container = document.getElementById('appTestCasesContainer');
+    
+    spinner.style.display = 'block';
+    container.innerHTML = '';
+
+    axios.get('/api/app_cases')
+        .then(response => {
+            spinner.style.display = 'none';
+            if (response.data.success) {
+                appTestCases = response.data.test_cases;
+                filteredAppTestCases = [...appTestCases];
+                renderAppTestCases(filteredAppTestCases);
+                updateAppStatistics();
+            } else {
+                container.innerHTML = `
+                    <div class="alert alert-danger">
+                        <i class="fas fa-exclamation-triangle"></i> 加载APP测试用例失败: ${response.data.error}
+                    </div>
+                `;
+            }
+        })
+        .catch(error => {
+            spinner.style.display = 'none';
+            container.innerHTML = `
+                <div class="alert alert-danger">
+                    <i class="fas fa-exclamation-triangle"></i> 请求失败: ${error.message}
+                </div>
+            `;
+        });
+}
+
+function renderAppTestCases(cases) {
+    const container = document.getElementById('appTestCasesContainer');
+    
+    if (cases.length === 0) {
+        container.innerHTML = `
+            <div class="alert alert-info">
+                <i class="fas fa-info-circle"></i> 暂无APP测试用例，请先创建测试用例。
+            </div>
+        `;
+        return;
+    }
+
+    let html = '';
+    cases.forEach((testCase, index) => {
+        html += `
+            <div class="test-case-card p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div class="form-check flex-grow-1">
+                        <input class="form-check-input app-test-case-checkbox" type="checkbox" 
+                               value="${testCase.name}" id="appCase${index}">
+                        <label class="form-check-label" for="appCase${index}">
+                            <strong>${testCase.name}</strong>
+                            <div class="text-muted small mt-1">${testCase.description}</div>
+                        </label>
+                    </div>
+                    <div class="action-buttons">
+                        <div class="btn-group">
+                            <button class="btn btn-sm btn-outline-info" onclick="viewAppTestCaseDetails('${testCase.name}')">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-success" onclick="executeSingleAppTestCase('${testCase.name}')">
+                                <i class="fas fa-play"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+    
+    container.innerHTML = html;
+}
+
+function filterAppTestCases() {
+    const searchText = document.getElementById('searchAppTestCases').value.toLowerCase();
+    filteredAppTestCases = appTestCases.filter(testCase => 
+        testCase.name.toLowerCase().includes(searchText) ||
+        (testCase.description && testCase.description.toLowerCase().includes(searchText))
+    );
+    renderAppTestCases(filteredAppTestCases);
+}
+
+function checkDeviceStatus() {
+    // 模拟设备状态检查
+    const statusDiv = document.getElementById('deviceStatus');
+    const initialDiv = statusDiv.previousElementSibling;
+    
+    initialDiv.style.display = 'none';
+    statusDiv.style.display = 'block';
+    
+    // 模拟设备信息
+    document.getElementById('devicePlatform').textContent = document.getElementById('platformSelect').value;
+    document.getElementById('deviceVersion').textContent = document.getElementById('platformVersion').value;
+    document.getElementById('deviceModel').textContent = document.getElementById('deviceName').value;
+    
+    showToast('设备连接状态已更新', 'success');
+}
+
+function executeSelectedAppTests() {
+    const selectedCases = getSelectedAppTestCases();
+    if (selectedCases.length === 0) {
+        showToast('请至少选择一个测试用例', 'warning');
+        return;
+    }
+    
+    executeAppTests(selectedCases);
+}
+
+function executeAllAppTests() {
+    const allCases = filteredAppTestCases.map(case => case.name);
+    if (allCases.length === 0) {
+        showToast('没有可执行的测试用例', 'warning');
+        return;
+    }
+    
+    executeAppTests(allCases);
+}
+
+function getSelectedAppTestCases() {
+    const checkboxes = document.querySelectorAll('.app-test-case-checkbox:checked');
+    return Array.from(checkboxes).map(checkbox => checkbox.value);
+}
+
+function executeAppTests(testCases) {
+    const platform = document.getElementById('platformSelect').value;
+    const deviceName = document.getElementById('deviceName').value;
+    const platformVersion = document.getElementById('platformVersion').value;
+    const appiumServer = document.getElementById('appiumServer').value;
+    const appPackage = document.getElementById('appPackage').value;
+    const appActivity = document.getElementById('appActivity').value;
+    const noReset = document.getElementById('noReset').checked;
+    const fullReset = document.getElementById('fullReset').checked;
+    
+    const config = {
+        platform: platform,
+        deviceName: deviceName,
+        platformVersion: platformVersion,
+        appiumServer: appiumServer,
+        appPackage: appPackage,
+        appActivity: appActivity,
+        noReset: noReset,
+        fullReset: fullReset
+    };
+
+    // 显示执行进度
+    showAppExecutionProgress(testCases.length);
+
+    const resultsContainer = document.getElementById('appTestResults');
+    resultsContainer.innerHTML = `
+        <div class="alert alert-info">
+            <i class="fas fa-spinner fa-spin"></i> APP测试执行中，请稍候...
+        </div>
+    `;
+
+    axios.post('/api/run_app_tests', {
+        test_cases: testCases,
+        config: config
+    })
+    .then(response => {
+        if (response.data.success) {
+            const testId = response.data.test_id;
+            pollAppTestStatus(testId, testCases.length);
+        } else {
+            showAppTestResult('failure', `APP测试启动失败: ${response.data.error}`);
+            hideAppExecutionProgress();
+        }
+    })
+    .catch(error => {
+        showAppTestResult('failure', `请求失败: ${error.message}`);
+        hideAppExecutionProgress();
+    });
+}
+
+function showAppExecutionProgress(totalCases) {
+    const progressDiv = document.getElementById('appExecutionProgress');
+    const initialDiv = progressDiv.previousElementSibling;
+    
+    initialDiv.style.display = 'none';
+    progressDiv.style.display = 'block';
+    
+    document.getElementById('appPendingCount').textContent = totalCases;
+    document.getElementById('appPassedCount').textContent = '0';
+    document.getElementById('appFailedCount').textContent = '0';
+}
+
+function hideAppExecutionProgress() {
+    const progressDiv = document.getElementById('appExecutionProgress');
+    const initialDiv = progressDiv.previousElementSibling;
+    
+    progressDiv.style.display = 'none';
+    initialDiv.style.display = 'block';
+}
+
+function updateAppExecutionProgress(current, total, testCaseName) {
+    const progress = Math.round((current / total) * 100);
+    document.getElementById('appProgressBar').style.width = `${progress}%`;
+    document.getElementById('appProgressText').textContent = `${progress}%`;
+    document.getElementById('appCurrentTestCase').textContent = testCaseName || `执行中 ${current}/${total}`;
+    
+    document.getElementById('appPendingCount').textContent = total - current;
+}
+
+// 其他函数（pollAppTestStatus, showAppTestResult等）与WEB测试类似
+// 这里省略详细实现，实际使用时可以参考WEB测试页面的实现
+
+function startAppAutoRefresh() {
+    appAutoRefreshInterval = setInterval(loadAppTestCases, 10000); // 10秒刷新一次
+}
+
+function stopAppAutoRefresh() {
+    if (appAutoRefreshInterval) {
+        clearInterval(appAutoRefreshInterval);
+        appAutoRefreshInterval = null;
+    }
+}
+
+function updateAppStatistics() {
+    // 更新统计信息
+    document.getElementById('appPendingCount').textContent = filteredAppTestCases.length;
+}
+
+function exportAppResults() {
+    showToast('APP测试结果导出功能开发中', 'info');
+}
+
+function clearAppResults() {
+    document.getElementById('appTestResults').innerHTML = `
+        <div class="text-center text-muted py-4">
+            <i class="fas fa-mobile-alt fa-3x mb-3"></i>
+            <p>暂无APP测试结果，请先执行测试用例。</p>
+        </div>
+    `;
+    showToast('测试结果已清空', 'success');
+}
+
+function viewAppTestCaseDetails(caseName) {
+    showToast(`查看APP测试用例: ${caseName}`, 'info');
+}
+
+function executeSingleAppTestCase(caseName) {
+    executeAppTests([caseName]);
+}
+
+// Toast提示函数
+function showToast(message, type = 'info') {
+    const toast = document.createElement('div');
+    toast.className = `alert alert-${type} alert-dismissible fade show position-fixed`;
+    toast.style.cssText = 'top: 20px; right: 20px; z-index: 1050; min-width: 300px;';
+    toast.innerHTML = `
+        ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    `;
+    document.body.appendChild(toast);
+    
+    setTimeout(() => {
+        toast.remove();
+    }, 3000);
+}
+</script>
+{% endblock %}

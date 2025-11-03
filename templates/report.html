@@ -1,0 +1,457 @@
+{% extends "base.html" %}
+
+{% block title %}测试报告 - 接口自动化测试平台{% endblock %}
+
+{% block content %}
+<div class="content-header">
+    <div class="container-fluid">
+        <h1><i class="fas fa-chart-bar me-3"></i>测试报告中心</h1>
+        <p class="lead">查看历史测试报告，分析测试趋势和性能指标</p>
+    </div>
+</div>
+
+<div class="container-fluid">
+    <!-- 报告统计 -->
+    <div class="row mb-4">
+        <div class="col-xl-3 col-md-6">
+            <div class="stats-card total">
+                <i class="fas fa-file-alt fa-3x mb-3"></i>
+                <h3 id="totalReports" class="stats-number">0</h3>
+                <p>总报告数</p>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="stats-card success">
+                <i class="fas fa-check-circle fa-3x mb-3"></i>
+                <h3 id="successReports" class="stats-number">0</h3>
+                <p>成功报告</p>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="stats-card failure">
+                <i class="fas fa-times-circle fa-3x mb-3"></i>
+                <h3 id="failedReports" class="stats-number">0</h3>
+                <p>失败报告</p>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="stats-card running">
+                <i class="fas fa-chart-line fa-3x mb-3"></i>
+                <h3 id="avgPassRate" class="stats-number">0%</h3>
+                <p>平均通过率</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 控制面板 -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body">
+                    <div class="row g-3 align-items-center">
+                        <div class="col-md-3">
+                            <label class="form-label">测试类型</label>
+                            <select class="form-select" id="reportTypeFilter">
+                                <option value="">所有类型</option>
+                                <option value="web">WEB测试</option>
+                                <option value="app">APP测试</option>
+                                <option value="api">接口测试</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">时间范围</label>
+                            <select class="form-select" id="timeRangeFilter">
+                                <option value="7">最近7天</option>
+                                <option value="30" selected>最近30天</option>
+                                <option value="90">最近3个月</option>
+                                <option value="365">最近1年</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">状态筛选</label>
+                            <select class="form-select" id="statusFilter">
+                                <option value="">所有状态</option>
+                                <option value="success">成功</option>
+                                <option value="failed">失败</option>
+                                <option value="running">执行中</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">&nbsp;</label>
+                            <div class="d-grid gap-2">
+                                <button class="btn btn-primary" onclick="loadReports()">
+                                    <i class="fas fa-sync-alt me-2"></i>刷新报告
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 报告列表 -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="fas fa-list me-2"></i>测试报告列表</h5>
+                    <div class="btn-group">
+                        <button class="btn btn-sm btn-outline-success" onclick="exportAllReports()">
+                            <i class="fas fa-download me-1"></i>导出全部
+                        </button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="clearOldReports()">
+                            <i class="fas fa-trash me-1"></i>清理报告
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="loading-spinner" id="reportsLoadingSpinner">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">加载中...</span>
+                        </div>
+                        <p class="mt-2">加载测试报告中...</p>
+                    </div>
+
+                    <div id="reportsContainer">
+                        <!-- 报告列表将通过JavaScript动态加载 -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 趋势分析 -->
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-chart-line me-2"></i>测试趋势分析</h5>
+                </div>
+                <div class="card-body">
+                    <div class="chart-container" style="height: 300px;">
+                        <canvas id="trendChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+<script>
+let reports = [];
+let trendChart = null;
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadReports();
+    setupReportFilters();
+});
+
+function setupReportFilters() {
+    // 绑定筛选器事件
+    document.getElementById('reportTypeFilter').addEventListener('change', loadReports);
+    document.getElementById('timeRangeFilter').addEventListener('change', loadReports);
+    document.getElementById('statusFilter').addEventListener('change', loadReports);
+}
+
+function loadReports() {
+    const spinner = document.getElementById('reportsLoadingSpinner');
+    const container = document.getElementById('reportsContainer');
+    
+    spinner.style.display = 'block';
+    container.innerHTML = '';
+
+    // 模拟API调用获取报告列表
+    setTimeout(() => {
+        spinner.style.display = 'none';
+        generateSampleReports();
+        renderReports();
+        updateReportStatistics();
+        renderTrendChart();
+    }, 1000);
+}
+
+function generateSampleReports() {
+    // 生成示例报告数据
+    reports = [
+        {
+            id: 'test_web_123456',
+            type: 'web',
+            name: '百度搜索功能测试',
+            timestamp: Date.now() - 2 * 60 * 60 * 1000, // 2小时前
+            status: 'success',
+            total_cases: 15,
+            passed_cases: 14,
+            failed_cases: 1,
+            execution_time: 45.2,
+            pass_rate: 93.3
+        },
+        {
+            id: 'test_app_123457',
+            type: 'app',
+            name: 'APP登录流程测试',
+            timestamp: Date.now() - 5 * 60 * 60 * 1000, // 5小时前
+            status: 'success',
+            total_cases: 8,
+            passed_cases: 8,
+            failed_cases: 0,
+            execution_time: 23.1,
+            pass_rate: 100
+        },
+        {
+            id: 'test_api_123458',
+            type: 'api',
+            name: '用户接口全面测试',
+            timestamp: Date.now() - 1 * 24 * 60 * 60 * 1000, // 1天前
+            status: 'failed',
+            total_cases: 25,
+            passed_cases: 20,
+            failed_cases: 5,
+            execution_time: 12.8,
+            pass_rate: 80
+        }
+    ];
+}
+
+function renderReports() {
+    const container = document.getElementById('reportsContainer');
+    
+    if (reports.length === 0) {
+        container.innerHTML = `
+            <div class="text-center text-muted py-5">
+                <i class="fas fa-inbox fa-4x mb-3"></i>
+                <h5>暂无测试报告</h5>
+                <p>请先执行测试用例生成报告</p>
+            </div>
+        `;
+        return;
+    }
+
+    let html = '';
+    reports.forEach(report => {
+        const statusBadge = report.status === 'success' ? 
+            '<span class="badge bg-success"><i class="fas fa-check me-1"></i>成功</span>' :
+            '<span class="badge bg-danger"><i class="fas fa-times me-1"></i>失败</span>';
+        
+        const typeIcon = report.type === 'web' ? 'fas fa-globe' :
+                        report.type === 'app' ? 'fas fa-mobile-alt' : 'fas fa-plug';
+        
+        const typeColor = report.type === 'web' ? 'primary' :
+                         report.type === 'app' ? 'success' : 'warning';
+        
+        html += `
+            <div class="test-case-card p-4 mb-3">
+                <div class="row align-items-center">
+                    <div class="col-md-8">
+                        <div class="d-flex align-items-center mb-2">
+                            <i class="${typeIcon} text-${typeColor} fa-lg me-3"></i>
+                            <h5 class="mb-0 me-3">${report.name}</h5>
+                            ${statusBadge}
+                        </div>
+                        <div class="row text-muted small">
+                            <div class="col-auto">
+                                <i class="fas fa-hashtag me-1"></i>${report.id}
+                            </div>
+                            <div class="col-auto">
+                                <i class="fas fa-clock me-1"></i>${new Date(report.timestamp).toLocaleString()}
+                            </div>
+                            <div class="col-auto">
+                                <i class="fas fa-list me-1"></i>${report.total_cases}个用例
+                            </div>
+                            <div class="col-auto">
+                                <i class="fas fa-stopwatch me-1"></i>${report.execution_time}秒
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="row text-center">
+                            <div class="col-4">
+                                <div class="text-success">
+                                    <h4 class="mb-1">${report.passed_cases}</h4>
+                                    <small>通过</small>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="text-danger">
+                                    <h4 class="mb-1">${report.failed_cases}</h4>
+                                    <small>失败</small>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="text-primary">
+                                    <h4 class="mb-1">${report.pass_rate}%</h4>
+                                    <small>通过率</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-12">
+                        <div class="progress" style="height: 8px;">
+                            <div class="progress-bar bg-success" style="width: ${report.pass_rate}%"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-12 text-end">
+                        <div class="btn-group">
+                            <button class="btn btn-sm btn-outline-primary" onclick="viewReport('${report.id}')">
+                                <i class="fas fa-eye me-1"></i>查看详情
+                            </button>
+                            <button class="btn btn-sm btn-outline-success" onclick="downloadReport('${report.id}')">
+                                <i class="fas fa-download me-1"></i>下载报告
+                            </button>
+                            <button class="btn btn-sm btn-outline-info" onclick="compareReport('${report.id}')">
+                                <i class="fas fa-exchange-alt me-1"></i>对比分析
+                            </button>
+                            <button class="btn btn-sm btn-outline-danger" onclick="deleteReport('${report.id}')">
+                                <i class="fas fa-trash me-1"></i>删除
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+    
+    container.innerHTML = html;
+}
+
+function updateReportStatistics() {
+    const total = reports.length;
+    const success = reports.filter(r => r.status === 'success').length;
+    const failed = reports.filter(r => r.status === 'failed').length;
+    const avgPassRate = total > 0 ? 
+        Math.round(reports.reduce((sum, r) => sum + r.pass_rate, 0) / total) : 0;
+    
+    document.getElementById('totalReports').textContent = total;
+    document.getElementById('successReports').textContent = success;
+    document.getElementById('failedReports').textContent = failed;
+    document.getElementById('avgPassRate').textContent = avgPassRate + '%';
+}
+
+function renderTrendChart() {
+    const ctx = document.getElementById('trendChart').getContext('2d');
+    
+    if (trendChart) {
+        trendChart.destroy();
+    }
+    
+    // 示例趋势数据
+    const dates = ['1月', '2月', '3月', '4月', '5月', '6月'];
+    const passRates = [85, 88, 92, 90, 95, 93];
+    const testCounts = [45, 52, 58, 63, 70, 75];
+    
+    trendChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: dates,
+            datasets: [
+                {
+                    label: '通过率 (%)',
+                    data: passRates,
+                    borderColor: '#4361ee',
+                    backgroundColor: 'rgba(67, 97, 238, 0.1)',
+                    tension: 0.4,
+                    fill: true,
+                    yAxisID: 'y'
+                },
+                {
+                    label: '测试用例数',
+                    data: testCounts,
+                    borderColor: '#f72585',
+                    backgroundColor: 'rgba(247, 37, 133, 0.1)',
+                    tension: 0.4,
+                    fill: true,
+                    yAxisID: 'y1'
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            interaction: {
+                mode: 'index',
+                intersect: false,
+            },
+            scales: {
+                y: {
+                    type: 'linear',
+                    display: true,
+                    position: 'left',
+                    title: {
+                        display: true,
+                        text: '通过率 (%)'
+                    },
+                    min: 80,
+                    max: 100
+                },
+                y1: {
+                    type: 'linear',
+                    display: true,
+                    position: 'right',
+                    title: {
+                        display: true,
+                        text: '用例数'
+                    },
+                    grid: {
+                        drawOnChartArea: false,
+                    },
+                }
+            }
+        }
+    });
+}
+
+function viewReport(reportId) {
+    window.open(`/api/download_report/${reportId}`, '_blank');
+}
+
+function downloadReport(reportId) {
+    showToast(`开始下载报告: ${reportId}`, 'success');
+    // 实际实现中应该触发文件下载
+}
+
+function compareReport(reportId) {
+    showToast(`对比分析功能开发中`, 'info');
+}
+
+function deleteReport(reportId) {
+    if (confirm('确定要删除这个测试报告吗？此操作不可恢复。')) {
+        reports = reports.filter(r => r.id !== reportId);
+        renderReports();
+        updateReportStatistics();
+        showToast('报告已删除', 'success');
+    }
+}
+
+function exportAllReports() {
+    showToast('开始导出所有报告...', 'info');
+    // 实际实现中应该触发批量导出
+}
+
+function clearOldReports() {
+    if (confirm('确定要清理30天前的旧报告吗？')) {
+        showToast('旧报告清理完成', 'success');
+    }
+}
+
+function showToast(message, type = 'info') {
+    const toast = document.createElement('div');
+    toast.className = `alert alert-${type} alert-dismissible fade show position-fixed`;
+    toast.style.cssText = 'top: 20px; right: 20px; z-index: 1050; min-width: 300px;';
+    toast.innerHTML = `
+        ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    `;
+    document.body.appendChild(toast);
+    
+    setTimeout(() => {
+        toast.remove();
+    }, 3000);
+}
+</script>
+{% endblock %}

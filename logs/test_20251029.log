@@ -1,0 +1,13 @@
+2025-10-29 08:43:21,573 - database_manager - INFO - 数据库初始化完成
+2025-10-29 08:43:22,229 - database_manager - INFO - 数据库初始化完成
+2025-10-29 09:15:22,942 - database_manager - INFO - 数据库初始化完成
+2025-10-29 09:19:06,283 - database_manager - INFO - 数据库初始化完成
+2025-10-29 09:21:12,860 - database_manager - INFO - 数据库初始化完成
+2025-10-29 09:22:29,235 - database_manager - INFO - 数据库初始化完成
+2025-10-29 09:22:55,471 - database_manager - INFO - 数据库初始化完成
+2025-10-29 09:22:55,927 - database_manager - INFO - 数据库初始化完成
+2025-10-29 09:23:04,297 - flask_app - ERROR - 报告文件不存在: reports/report_test_web_123456.html
+2025-10-29 09:23:29,326 - flask_app - ERROR - 报告文件不存在: reports/report_test_web_123456.html
+2025-10-29 10:01:57,793 - database_manager - INFO - 数据库初始化完成
+2025-10-29 10:03:39,059 - database_manager - INFO - 数据库初始化完成
+2025-10-30 15:04:20,301 - flask_app - ERROR - 报告文件不存在: reports/report_test_api_123458.html

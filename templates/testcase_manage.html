@@ -1,0 +1,375 @@
+{% extends "base.html" %}
+
+{% block title %}测试用例管理 - 接口自动化测试平台{% endblock %}
+
+{% block content %}
+<div class="content-header">
+    <div class="container-fluid">
+        <h1><i class="fas fa-tasks"></i> 测试用例管理</h1>
+        <p class="lead">管理所有测试用例，支持添加、编辑、删除操作</p>
+    </div>
+</div>
+
+<div class="container-fluid">
+    <!-- 操作工具栏 -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <button class="btn btn-primary me-2" data-bs-toggle="modal" data-bs-target="#addTestCaseModal">
+                                <i class="fas fa-plus"></i> 添加测试用例
+                            </button>
+                            <button class="btn btn-outline-secondary me-2" onclick="refreshTestCases()">
+                                <i class="fas fa-sync-alt"></i> 刷新
+                            </button>
+                        </div>
+                        <div class="d-flex">
+                            <input type="text" class="form-control me-2" id="searchInput" placeholder="搜索测试用例..." style="width: 250px;">
+                            <select class="form-select" id="filterType" style="width: 150px;">
+                                <option value="">所有类型</option>
+                                <option value="web">WEB测试</option>
+                                <option value="app">APP测试</option>
+                                <option value="api">接口测试</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 测试用例列表 -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-list"></i> 测试用例列表
+                        <span class="badge bg-primary ms-2" id="testCaseCount">0</span>
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="loading-spinner" id="loadingSpinner">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">加载中...</span>
+                        </div>
+                        <p class="mt-2">加载测试用例中...</p>
+                    </div>
+
+                    <div id="testCasesContainer">
+                        <!-- 测试用例将通过JavaScript动态加载 -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let allTestCases = [];
+let filteredTestCases = [];
+
+// 页面加载时获取测试用例
+document.addEventListener('DOMContentLoaded', function() {
+    loadAllTestCases();
+    
+    // 绑定搜索和过滤事件
+    document.getElementById('searchInput').addEventListener('input', filterTestCases);
+    document.getElementById('filterType').addEventListener('change', filterTestCases);
+});
+
+// 加载所有测试用例
+function loadAllTestCases() {
+    const spinner = document.getElementById('loadingSpinner');
+    const container = document.getElementById('testCasesContainer');
+    
+    spinner.style.display = 'block';
+    container.innerHTML = '';
+
+    axios.get('/api/all_test_cases')
+        .then(response => {
+            spinner.style.display = 'none';
+            if (response.data.success) {
+                allTestCases = response.data.test_cases;
+                filteredTestCases = [...allTestCases];
+                renderTestCases(filteredTestCases);
+                updateTestCaseCount();
+            } else {
+                container.innerHTML = `
+                    <div class="alert alert-danger">
+                        <i class="fas fa-exclamation-triangle"></i> 加载测试用例失败: ${response.data.error}
+                    </div>
+                `;
+            }
+        })
+        .catch(error => {
+            spinner.style.display = 'none';
+            container.innerHTML = `
+                <div class="alert alert-danger">
+                    <i class="fas fa-exclamation-triangle"></i> 请求失败: ${error.message}
+                </div>
+            `;
+        });
+}
+
+// 渲染测试用例列表
+function renderTestCases(cases) {
+    const container = document.getElementById('testCasesContainer');
+    
+    if (cases.length === 0) {
+        container.innerHTML = `
+            <div class="alert alert-info">
+                <i class="fas fa-info-circle"></i> 暂无测试用例，请点击"添加测试用例"创建第一个用例。
+            </div>
+        `;
+        return;
+    }
+
+    let html = '';
+    cases.forEach((testCase, index) => {
+        const typeBadge = getTypeBadge(testCase.type);
+        const statusBadge = testCase.active ? 
+            '<span class="badge bg-success">启用</span>' : 
+            '<span class="badge bg-secondary">禁用</span>';
+        
+        html += `
+            <div class="test-case-card p-3">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div class="flex-grow-1">
+                        <div class="d-flex align-items-center mb-2">
+                            <h6 class="mb-0 me-3">${testCase.name}</h6>
+                            ${typeBadge}
+                            ${statusBadge}
+                        </div>
+                        <p class="text-muted mb-2">${testCase.description || '暂无描述'}</p>
+                        <div class="small text-muted">
+                            <span class="me-3"><i class="fas fa-file-code"></i> ${testCase.file_name}</span>
+                            <span class="me-3"><i class="fas fa-calendar"></i> ${new Date(testCase.created_at).toLocaleDateString()}</span>
+                            ${testCase.tags ? `<span><i class="fas fa-tags"></i> ${testCase.tags}</span>` : ''}
+                        </div>
+                    </div>
+                    <div class="action-buttons">
+                        <div class="btn-group">
+                            <button class="btn btn-sm btn-outline-primary" onclick="editTestCase('${testCase.id}')">
+                                <i class="fas fa-edit"></i> 编辑
+                            </button>
+                            <button class="btn btn-sm btn-outline-success" onclick="executeSingleTestCase('${testCase.id}')">
+                                <i class="fas fa-play"></i> 执行
+                            </button>
+                            <button class="btn btn-sm btn-outline-warning" onclick="toggleTestCaseStatus('${testCase.id}', ${!testCase.active})">
+                                <i class="fas ${testCase.active ? 'fa-pause' : 'fa-play'}"></i> ${testCase.active ? '禁用' : '启用'}
+                            </button>
+                            <button class="btn btn-sm btn-outline-danger" onclick="deleteTestCase('${testCase.id}')">
+                                <i class="fas fa-trash"></i> 删除
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+    
+    container.innerHTML = html;
+}
+
+// 获取类型标签
+function getTypeBadge(type) {
+    const badges = {
+        'web': 'bg-primary',
+        'app': 'bg-success', 
+        'api': 'bg-warning'
+    };
+    const texts = {
+        'web': 'WEB测试',
+        'app': 'APP测试',
+        'api': '接口测试'
+    };
+    return `<span class="badge ${badges[type]} me-2">${texts[type]}</span>`;
+}
+
+// 更新测试用例计数
+function updateTestCaseCount() {
+    document.getElementById('testCaseCount').textContent = filteredTestCases.length;
+}
+
+// 过滤测试用例
+function filterTestCases() {
+    const searchText = document.getElementById('searchInput').value.toLowerCase();
+    const filterType = document.getElementById('filterType').value;
+    
+    filteredTestCases = allTestCases.filter(testCase => {
+        const matchesSearch = testCase.name.toLowerCase().includes(searchText) ||
+                            (testCase.description && testCase.description.toLowerCase().includes(searchText)) ||
+                            (testCase.tags && testCase.tags.toLowerCase().includes(searchText));
+        
+        const matchesType = !filterType || testCase.type === filterType;
+        
+        return matchesSearch && matchesType;
+    });
+    
+    renderTestCases(filteredTestCases);
+    updateTestCaseCount();
+}
+
+// 刷新测试用例
+function refreshTestCases() {
+    loadAllTestCases();
+}
+
+// 保存测试用例
+function saveTestCase() {
+    const formData = {
+        name: document.getElementById('testName').value,
+        type: document.getElementById('testType').value,
+        description: document.getElementById('testDescription').value,
+        code: document.getElementById('testCode').value,
+        tags: document.getElementById('testTags').value
+    };
+
+    // 简单验证
+    if (!formData.name || !formData.type || !formData.code) {
+        alert('请填写必填字段：用例名称、测试类型和测试代码');
+        return;
+    }
+
+    axios.post('/api/test_cases', formData)
+        .then(response => {
+            if (response.data.success) {
+                // 关闭模态框
+                const modal = bootstrap.Modal.getInstance(document.getElementById('addTestCaseModal'));
+                modal.hide();
+                
+                // 重置表单
+                document.getElementById('addTestCaseForm').reset();
+                
+                // 刷新列表
+                loadAllTestCases();
+                
+                alert('测试用例添加成功！');
+            } else {
+                alert('添加失败: ' + response.data.error);
+            }
+        })
+        .catch(error => {
+            alert('请求失败: ' + error.message);
+        });
+}
+
+// 编辑测试用例
+function editTestCase(testCaseId) {
+    const testCase = allTestCases.find(tc => tc.id === testCaseId);
+    if (!testCase) return;
+
+    // 填充表单
+    document.getElementById('editTestCaseId').value = testCase.id;
+    document.getElementById('editTestType').value = testCase.type;
+    document.getElementById('editTestName').value = testCase.name;
+    document.getElementById('editTestDescription').value = testCase.description || '';
+    document.getElementById('editTestCode').value = testCase.code || '';
+    document.getElementById('editTestTags').value = testCase.tags || '';
+
+    // 显示模态框
+    const modal = new bootstrap.Modal(document.getElementById('editTestCaseModal'));
+    modal.show();
+}
+
+// 更新测试用例
+function updateTestCase() {
+    const testCaseId = document.getElementById('editTestCaseId').value;
+    const formData = {
+        name: document.getElementById('editTestName').value,
+        type: document.getElementById('editTestType').value,
+        description: document.getElementById('editTestDescription').value,
+        code: document.getElementById('editTestCode').value,
+        tags: document.getElementById('editTestTags').value
+    };
+
+    if (!formData.name || !formData.type || !formData.code) {
+        alert('请填写必填字段');
+        return;
+    }
+
+    axios.put(`/api/test_cases/${testCaseId}`, formData)
+        .then(response => {
+            if (response.data.success) {
+                // 关闭模态框
+                const modal = bootstrap.Modal.getInstance(document.getElementById('editTestCaseModal'));
+                modal.hide();
+                
+                // 刷新列表
+                loadAllTestCases();
+                
+                alert('测试用例更新成功！');
+            } else {
+                alert('更新失败: ' + response.data.error);
+            }
+        })
+        .catch(error => {
+            alert('请求失败: ' + error.message);
+        });
+}
+
+// 删除测试用例
+function deleteTestCase(testCaseId) {
+    if (!confirm('确定要删除这个测试用例吗？此操作不可恢复。')) {
+        return;
+    }
+
+    axios.delete(`/api/test_cases/${testCaseId}`)
+        .then(response => {
+            if (response.data.success) {
+                loadAllTestCases();
+                alert('测试用例删除成功！');
+            } else {
+                alert('删除失败: ' + response.data.error);
+            }
+        })
+        .catch(error => {
+            alert('请求失败: ' + error.message);
+        });
+}
+
+// 切换测试用例状态
+function toggleTestCaseStatus(testCaseId, newStatus) {
+    axios.patch(`/api/test_cases/${testCaseId}`, {
+        active: newStatus
+    })
+    .then(response => {
+        if (response.data.success) {
+            loadAllTestCases();
+            alert(`测试用例已${newStatus ? '启用' : '禁用'}`);
+        } else {
+            alert('操作失败: ' + response.data.error);
+        }
+    })
+    .catch(error => {
+        alert('请求失败: ' + error.message);
+    });
+}
+
+// 执行单个测试用例
+function executeSingleTestCase(testCaseId) {
+    const testCase = allTestCases.find(tc => tc.id === testCaseId);
+    if (!testCase) return;
+
+    if (confirm(`确定要执行测试用例 "${testCase.name}" 吗？`)) {
+        // 根据测试类型跳转到对应的测试页面并执行
+        switch(testCase.type) {
+            case 'web':
+                window.location.href = '/web_test';
+                break;
+            case 'app':
+                window.location.href = '/app_test';
+                break;
+            case 'api':
+                window.location.href = '/api_test';
+                break;
+        }
+    }
+}
+</script>
+{% endblock %}
